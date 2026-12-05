@@ -17,7 +17,7 @@ function iuranCard(r) {
   const cls = { Gagal: 'st-gagal', Berhasil: 'st-ok', 'Lunas Manual': 'st-manual', Pending: 'st-pending' }[r.status];
   const mon = BULAN[Number(IU.periode.slice(5, 7)) - 1].toUpperCase();
   let h = '<article class="mrow ' + cls + '" data-id="' + esc(r.id) + '"><div class="row-between" style="align-items:flex-start"><div class="grow"><div class="name">' + esc(r.nama) + '</div>' +
-    '<div class="sub">NIRA ' + esc(r.nira || '-') + (r.unit ? ' · ' + esc(r.unit) : '') + '</div><div class="mt8" style="margin-top:8px">' + statusBadge(r.status) + '</div></div>' +
+    '<div class="sub">NIRA ' + esc(r.nira || '-') + '' + '</div><div class="mt8" style="margin-top:8px">' + statusBadge(r.status) + '</div></div>' +
     '<div style="text-align:right"><div class="cur ' + (r.status === 'Gagal' ? 'neg' : r.status === 'Berhasil' ? 'pos' : '') + '">' + rp(r.nominal || AppState.boot.settings.NOMINAL_IURAN) + '</div><div class="micro">Iuran ' + mon + '</div></div></div>';
   if (r.status === 'Gagal') {
     h += '<div class="notice bad">' + ic('alert-triangle', 'ic-sm') + '<span>Gagal auto debit' + (r.alasan ? ': ' + esc(r.alasan) : '') + '</span></div>';
@@ -46,14 +46,12 @@ function renderIuran(el) {
     '<div class="card-flat"><div class="micro">' + ic('clock', 'ic-sm') + ' ' + c.Pending + ' Pending</div><div class="big-num" style="font-size:22px">' + (c.Semua ? Math.round((c.Pending / c.Semua) * 1000) / 10 : 0) + '%</div><div class="small muted">' + (c.Pending ? 'Belum ada data bank' : 'Semua terproses') + '</div></div>';
   $('#iu-chips', el).innerHTML = ['Semua', 'Gagal', 'Lunas Manual', 'Berhasil', 'Pending'].map((f) => '<button class="chip' + (f === 'Gagal' ? ' bad' : '') + '" data-f="' + f + '" aria-pressed="' + (IU.filter === f) + '">' + f + ' <span class="num" style="opacity:.8">(' + c[f] + ')</span></button>').join('');
   const q = IU.q.toLowerCase();
-  const rows = d.rows.filter((r) => (IU.filter === 'Semua' || r.status === IU.filter) && (!IU.unit || r.unit === IU.unit) && (!q || (r.nama + ' ' + r.nira + ' ' + r.nip + ' ' + r.unit).toLowerCase().indexOf(q) > -1))
+  const rows = d.rows.filter((r) => (IU.filter === 'Semua' || r.status === IU.filter) && (!q || (r.nama + ' ' + r.nira).toLowerCase().indexOf(q) > -1))
     .sort((a, b) => (a.status === 'Gagal' ? 0 : 1) - (b.status === 'Gagal' ? 0 : 1) || a.nama.localeCompare(b.nama));
   $('#iu-list', el).innerHTML = rows.length ? rows.slice(0, IU.limit).map(iuranCard).join('') + pager(Math.min(IU.limit, rows.length), rows.length, 'more') : emptyState('search', d.rows.length ? 'Tidak ada anggota yang cocok dengan filter.' : 'Belum ada data anggota. Tambahkan di menu Anggota.');
   const g = $('#iu-bar', el);
   g.hidden = !(c.Gagal > 0);
   g.innerHTML = '<div class="row" style="gap:12px"><span class="initial bad">' + ic('users', 'ic-sm') + '</span><div class="grow"><b>' + c.Gagal + ' Anggota Gagal</b><div class="small" style="opacity:.8">' + bulanLabel(IU.periode) + ' · ' + rp(c.gagalRp) + '</div></div><button class="btn wa" data-act="all">' + ic('send') + 'Hubungi Semua</button></div>';
-  const us = $('#iu-unit', el); const units = Array.from(new Set(d.rows.map((r) => r.unit).filter(Boolean))).sort();
-  us.innerHTML = '<option value="">Semua unit/ruangan</option>' + units.map((u) => '<option' + (u === IU.unit ? ' selected' : '') + '>' + esc(u) + '</option>').join('');
 }
 
 async function contactMember(r) {
@@ -231,14 +229,13 @@ registerPage('iuran', {
     '<div class="card"><div class="row-between wrap"><div class="month-nav"><button class="btn soft icon" id="iu-prev" aria-label="Bulan sebelumnya">' + ic('chev-l') + '</button><span class="cur-month">' + ic('calendar', 'ic-sm') + '<span id="iu-month"></span></span><button class="btn soft icon" id="iu-next" aria-label="Bulan berikutnya">' + ic('chev-r') + '</button></div>' +
     '<span class="badge mute" id="iu-count"></span></div><div class="grid g3 mt12" id="iu-sum" style="gap:10px"><div class="skel sk-card"></div><div class="skel sk-card"></div><div class="skel sk-card"></div></div></div>' +
     '<div class="banner mt16" id="iu-import" hidden><div class="row-between wrap" style="gap:12px"><div class="row" style="gap:12px"><span class="initial" style="background:rgba(255,255,255,.16);color:#fff">' + ic('upload') + '</span><div><div class="title">Impor Rekap Bank ' + '</div><div class="small" style="opacity:.85">Sinkronisasi hasil auto debit (CSV / tempel daftar nama)</div></div></div><button class="btn" style="background:#fff;color:#0d47a1" data-act="import">' + ic('upload', 'ic-sm') + 'Impor</button></div></div>' +
-    '<div class="card mt16"><div class="row wrap" style="gap:10px"><label class="search grow" style="min-width:220px">' + ic('search') + '<input id="iu-q" type="search" placeholder="Cari nama, NIRA, atau ruangan…" aria-label="Cari anggota"></label><select class="input" id="iu-unit" style="width:auto;min-width:200px" aria-label="Filter unit"></select></div><div class="chips mt12" id="iu-chips"></div></div>' +
+    '<div class="card mt16"><div class="row wrap" style="gap:10px"><label class="search grow" style="min-width:220px">' + ic('search') + '<input id="iu-q" type="search" placeholder="Cari nama atau NIRA…" aria-label="Cari anggota"></label></div><div class="chips mt12" id="iu-chips"></div></div>' +
     '<div class="mt16" id="iu-list">' + skeleton(3) + '</div>' +
     '<div id="iu-bar" hidden style="position:sticky;bottom:76px;margin-top:16px;z-index:20;background:var(--primary);color:#fff;border-radius:16px;padding:10px 12px;box-shadow:var(--sh2)"></div>',
   init(el) {
     $('#iu-prev', el).onclick = () => { IU.periode = shiftPeriode(IU.periode, -1); IU.limit = 40; this.show(el); };
     $('#iu-next', el).onclick = () => { IU.periode = shiftPeriode(IU.periode, 1); IU.limit = 40; this.show(el); };
     $('#iu-q', el).addEventListener('input', debounce((e) => { IU.q = e.target.value.trim(); IU.limit = 40; renderIuran(el); }, 250));
-    $('#iu-unit', el).addEventListener('change', (e) => { IU.unit = e.target.value; IU.limit = 40; renderIuran(el); });
     el.addEventListener('click', (e) => {
       const chip = e.target.closest('[data-f]'); if (chip) { IU.filter = chip.dataset.f; IU.limit = 40; renderIuran(el); return; }
       const b = e.target.closest('[data-act]'); if (!b) return;

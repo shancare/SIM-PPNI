@@ -69,7 +69,7 @@ function buildShell() {
     '<div class="content"><header class="topbar">' +
     '<div class="brand">' + brandLockup().replace('class="lockup"', 'class="lockup lk-top"') + '<div class="top-title"><b id="org-name">' + esc(b.settings.NAMA_ORG) + '</b><span>SIM Pengelolaan Keuangan Iuran</span></div></div>' +
     '<span class="chip-year">' + ic('calendar', 'ic-sm') + 'Tahun Anggaran ' + b.tahun + '</span>' +
-    '<label class="top-search">' + ic('search', 'ic-sm') + '<input id="gsearch" type="search" placeholder="Cari nama, NIRA, ruangan…" aria-label="Cari anggota"></label>' +
+    '<label class="top-search">' + ic('search', 'ic-sm') + '<input id="gsearch" type="search" placeholder="Cari nama atau NIRA…" aria-label="Cari anggota"></label>' +
     '<div class="who"><b>' + esc(u.nama || u.email) + '</b><span>' + esc(u.peran) + '</span></div>' +
     '<button class="avatar" id="btn-user" aria-label="Menu akun">' + esc(initials(u.nama || u.email)) + '</button></header>' +
     '<main class="main" id="view" tabindex="-1"></main></div>' +
@@ -124,6 +124,7 @@ function passwordDialog() {
 
 /* ---------- Mulai ---------- */
 async function init() {
+  if (isPublicRoute()) { addEventListener('hashchange', () => location.reload()); return showPublicLapor(); }
   const ses = Store.get('session', null);
   if (!ses || !ses.token) return showLogin();
   AppState.token = ses.token; AppState.user = ses.user;
