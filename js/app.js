@@ -33,7 +33,7 @@ function showLogin(msg) {
   $('#lg-eye').onclick = () => { const i = $('#lg-pass'); i.type = i.type === 'password' ? 'text' : 'password'; };
   $('#login-form').addEventListener('submit', onLoginSubmit);
   $('#lg-user').focus();
-  warmUpServer();
+  warmUpServer(); if (!window._pfInit) { window._pfInit = 1; initPrefetch(); }
 }
 
 async function onLoginSubmit(e) {
@@ -91,7 +91,7 @@ function userMenu() {
       '<p class="small muted" style="text-align:center">Versi aplikasi 1.0</p></div>',
     actions: {
       set: () => { d.close(); go('pengaturan'); },
-      seg: async () => { invalidateCache(); const r = await api('bootstrap'); if (r.success) { loadBoot(r.data); } d.close(); route(); $$('#view .page').forEach((p) => { const nm = p.dataset.page; if (!p.hidden && Pages[nm].show) Pages[nm].show(p, null, { force: true }); }); toast('Data disegarkan.'); },
+      seg: async () => { if (isAdmin()) api('cacheBersih'); invalidateCache(); const r = await api('bootstrap'); if (r.success) { loadBoot(r.data); } d.close(); route(); $$('#view .page').forEach((p) => { const nm = p.dataset.page; if (!p.hidden && Pages[nm].show) Pages[nm].show(p, null, { force: true }); }); toast('Data disegarkan.'); },
       pw: () => { d.close(); passwordDialog(); },
       out: () => { d.close(); logout(); }
     }

@@ -57,3 +57,20 @@ Ada 2 bagian: **A. Backend (Google Apps Script)** dan **B. Frontend (GitHub Page
 | Tampilan tanpa gaya | Struktur `css/` dan `js/` rusak (jangan upload lewat web GitHub) |
 | Perubahan backend tidak terlihat | Belum *New version* pada Manage deployments |
 | Data baru lambat muncul bila diedit langsung di Sheets | Gunakan tombol Segarkan di menu akun |
+
+---
+
+## C. Pembaruan: WhatsApp otomatis & link laporan anggota
+
+**Backend (wajib bila memperbarui dari versi lama)**
+1. Tempel `Kode.gs` terbaru → Simpan → **Deploy → Manage deployments → ✏️ → New version**.
+2. Sheet baru `Antrean_WA` dibuat otomatis saat pertama dipakai (tidak ada data lama yang berubah).
+3. Untuk WA otomatis: jalankan fungsi **`pasangTriggerWA`** sekali di editor Apps Script (pekerja antrean tiap 1 menit + cek ringkasan tahunan tiap hari 08.00).
+
+**Pengaturan di aplikasi (menu Pengaturan, Admin)**
+- *Nama Ketua* → tampil pada tanda tangan "Mengetahui" di cetakan tabungan anggota.
+- *Alamat aplikasi* → isi URL GitHub Pages Anda (mis. `https://nama.github.io/sim-iuran/`) agar `{link}` di pesan WA terisi.
+- *WhatsApp Otomatis (Fonnte)* → tempel token Fonnte (disimpan di Script Properties, tidak pernah tampil kembali), lalu aktifkan: iuran terpotong, auto debit gagal (otomatis saat **Impor Rekap Bank**), dan ringkasan tahunan (otomatis pada tanggal yang diatur untuk tahun sebelumnya, atau tombol *Blast tahunan sekarang*). Pesan masuk antrean dan dikirim bertahap (±20 pesan/menit); tiap pesan hanya sekali per periode.
+- Link laporan anggota: di Data Anggota klik ikon link (atau di Buku Tabungan → *Salin link* / *Kirim link via WhatsApp*). Anggota hanya melihat datanya sendiri. Bila link bocor, jalankan **`rotasiLinkAnggota`** di editor (semua link lama mati).
+
+**Perubahan lain:** kolom NIP & Unit/Ruangan dihilangkan dari aplikasi (impor Excel kini: Nama, NIRA, No WA); tombol Hapus anggota (hanya bila belum ada riwayat); saat pencairan ada pilihan *Hapus dari daftar anggota* (diarsipkan, riwayat tetap utuh).

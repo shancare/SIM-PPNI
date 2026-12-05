@@ -10,6 +10,8 @@ const NAV = [
   { name: 'anggota', label: 'Data Anggota & Tabungan', short: 'Anggota', icon: 'users' },
   { name: 'pos', label: 'Pos Anggaran & Alokasi', short: 'Pos Anggaran', icon: 'pie' },
   { name: 'laporan', label: 'Laporan & Rekap', short: 'Laporan', icon: 'book' },
+  { name: 'crm', label: 'CRM Kontak', short: 'Kontak', icon: 'book' },
+  { name: 'notif', label: 'WhatsApp & Notifikasi', short: 'Notifikasi', icon: 'wa', admin: true },
   { name: 'pengaturan', label: 'Pengaturan', short: 'Pengaturan', icon: 'sliders', admin: true }
 ];
 function registerPage(name, def) { Pages[name] = def; }
@@ -48,6 +50,7 @@ function refreshPage(name, opt) {
 }
 /** Setelah aksi tulis: buang cache lokal data & segarkan halaman yang sudah terbuka. */
 function dataChanged(pages) {
-  invalidateCache(['dash', 'iur', 'ang', 'tab', 'pos', 'exp', 'lap', 'boot']);
-  (pages || ['dashboard']).forEach((p) => refreshPage(p));
+  invalidateCache(['dash', 'iur', 'ang', 'tab', 'pos', 'exp', 'lap', 'boot', 'crm']);
+  // hanya halaman yang sedang terlihat dimuat ulang; halaman lain otomatis segar saat dibuka (cache sudah dibuang)
+  (pages || ['dashboard']).forEach((p) => { const el = $('#view .page[data-page="' + p + '"]'); if (el && !el.hidden) refreshPage(p); });
 }

@@ -348,3 +348,33 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 
 .lk-login .lk-txt strong { font-size: 21px; line-height: 26px; }
 .lk-login .logos img { width: 46px; height: 46px; }
 @media (min-width: 400px) { .lk-login .lk-txt strong { font-size: 24px; } .lk-login .logos img { width: 52px; height: 52px; } }
+
+/* ---------- Halaman publik anggota & dokumen cetak ---------- */
+.pub { min-height: 100vh; padding: 16px; background: linear-gradient(160deg, #0d47a1 0%, #1976d2 55%, #42a5f5 100%); display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-items: start; }
+.pub-card { width: 100%; max-width: 560px; background: #fff; border-radius: 24px; padding: 22px 18px; box-shadow: 0 20px 50px rgba(8, 47, 107, .35); min-width: 0; }
+.pub-card.c { text-align: center; margin-top: 12vh; }
+.pub-who { text-align: center; margin: 18px 0 14px; }
+.pub-saldo { font-size: 32px; font-weight: 700; line-height: 38px; }
+.pub-bln { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.pub-b { display: flex; flex-direction: column; align-items: center; gap: 4px; border: 1px solid var(--ice); border-radius: 12px; padding: 8px 4px; font-size: 12px; font-weight: 600; }
+@media (min-width: 560px) { .pub-bln { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+#print-root { display: none; }
+.print-doc { font-family: Arial, Helvetica, sans-serif; color: #000; font-size: 12px; line-height: 1.45; }
+.pd-head { display: flex; align-items: center; gap: 12px; border-bottom: 3px double #000; padding-bottom: 10px; }
+.pd-logos { display: flex; gap: 8px; } .pd-logos img { height: 56px; width: 56px; object-fit: contain; }
+.pd-org { font-size: 16px; font-weight: 700; } .pd-sub { font-size: 12px; }
+.pd-title { text-align: center; font-size: 15px; margin: 16px 0 10px; text-decoration: underline; }
+.pd-id td { padding: 1px 6px 1px 0; vertical-align: top; } .pd-id td:first-child { width: 90px; }
+.pd-tbl { width: 100%; border-collapse: collapse; margin-top: 12px; }
+.pd-tbl th, .pd-tbl td { border: 1px solid #000; padding: 5px 7px; } .pd-tbl th { background: #e8eef7; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.pd-tbl .r { text-align: right; white-space: nowrap; } .pd-sal td { font-weight: 700; }
+.pd-note { font-size: 10px; margin-top: 8px; }
+.pd-sign { display: flex; justify-content: space-between; margin-top: 34px; text-align: center; page-break-inside: avoid; }
+.pd-sign > div { width: 45%; } .pd-gap { height: 70px; } .pd-name { font-weight: 700; text-decoration: underline; }
+@page doc { size: A4 portrait; margin: 16mm; }
+@media print {
+  body.print-mode #app, body.print-mode #topload, body.print-mode .toasts, body.print-mode .overlay { display: none !important; }
+  body.print-mode #print-root { display: block !important; page: doc; }
+  .pub { background: #fff; padding: 0; } .pub-card { box-shadow: none; max-width: none; }
+}
+.pub-card table.tbl { min-width: 0; font-size: 13px; } .pub-card .tbl th, .pub-card .tbl td { padding: 8px 6px; } .pub-card .tbl th { font-size: 10px; white-space: normal; }

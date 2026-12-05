@@ -31,6 +31,12 @@ const Store = {
   del(k) { try { localStorage.removeItem(LS_PREFIX + k); } catch (e) { /* abaikan */ } },
   clearUser() { try { Object.keys(localStorage).filter((x) => x.indexOf(LS_PREFIX) === 0).forEach((x) => localStorage.removeItem(x)); } catch (e) { /* abaikan */ } }
 };
+/* Cache data (sensitif) hanya di sessionStorage: hilang saat tab ditutup. Token sesi tetap di localStorage. */
+const DStore = {
+  get(k, d) { try { const v = sessionStorage.getItem(LS_PREFIX + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { sessionStorage.setItem(LS_PREFIX + k, JSON.stringify(v)); } catch (e) { try { Object.keys(sessionStorage).filter((x) => x.indexOf(LS_PREFIX + 'u:') === 0).forEach((x) => sessionStorage.removeItem(x)); } catch (e2) { /* abaikan */ } } },
+  del(k) { try { sessionStorage.removeItem(LS_PREFIX + k); } catch (e) { /* abaikan */ } }
+};
 const userKey = (k) => 'u:' + (AppState.user ? AppState.user.email : 'anon') + ':' + k;
 const hashStr = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h + ':' + s.length; };
 
@@ -50,7 +56,7 @@ function topLoad(on) {
 }
 
 /* ---------- API ---------- */
-const READ_ACTIONS = /^(bootstrap|dashboard|anggotaList|tabunganList|tabunganDetail|pencairanPreview|iuranList|iuranImportPreview|posList|expenseList|alokasiPreview|laporan|userList|logs|batch|laporanAnggota|anggotaLink|waStatus)$/;
+const READ_ACTIONS = /^(bootstrap|dashboard|anggotaList|tabunganList|tabunganDetail|pencairanPreview|iuranList|iuranImportPreview|posList|expenseList|alokasiPreview|laporan|userList|logs|batch|laporanAnggota|anggotaLink|notifConfig|notifQueue|waAudience|waBlastList|waDevice|crmList|crmStats|crmDetail|crmExport)$/;
 async function apiOnce(action, data, timeout, reqId) {
   const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), timeout), t0 = performance.now();
   try {
@@ -104,17 +110,41 @@ async function api(action, data, opt) {
   return p;
 }
 
+/** Penggabung baca: aksi baca di tik yang sama digabung jadi 1 permintaan `batch` (maks. 10). */
+const Batcher = {
+  q: null,
+  add(action, data) {
+    return new Promise((res) => { if (!this.q) { this.q = []; setTimeout(() => this.flush(), 0); } this.q.push({ action, data: data || {}, res }); });
+  },
+  async flush() {
+    const q = this.q; this.q = null;
+    const uniq = {}; q.forEach((x) => { const k = x.action + '|' + JSON.stringify(x.data); (uniq[k] = uniq[k] || []).push(x); });
+    const keys = Object.keys(uniq), byAct = {}, calls = [], later = [];
+    keys.forEach((k) => { const x = uniq[k][0]; if (byAct[x.action]) later.push(k); else { byAct[x.action] = k; calls.push(k); } });
+    const done = (k, r) => uniq[k].forEach((x) => x.res(r));
+    const chunks = []; for (let i = 0; i < calls.length; i += 10) chunks.push(calls.slice(i, i + 10));
+    later.forEach((k) => api(uniq[k][0].action, uniq[k][0].data).then((r) => done(k, r)));
+    chunks.forEach((ch) => {
+      if (ch.length === 1) { const x = uniq[ch[0]][0]; return api(x.action, x.data).then((r) => done(ch[0], r)); }
+      api('batch', { calls: ch.map((k) => ({ action: uniq[k][0].action, data: uniq[k][0].data })) }).then((r) => {
+        ch.forEach((k) => { const a = uniq[k][0].action; done(k, r.success ? (r.data[a] || { success: false, message: 'Tidak ada hasil.' }) : r); });
+      });
+    });
+  }
+};
+const apiQ = (action, data) => Batcher.add(action, data);
+
 /** Stale-while-revalidate: tampilkan cache dulu, segarkan di latar; render ulang hanya bila data berubah. */
 async function swr(key, action, payload, render, opt) {
   opt = opt || {};
   const fresh = opt.fresh == null ? 30000 : opt.fresh;
-  const c = Store.get(userKey(key), null);
+  const c = DStore.get(userKey(key), null);
   if (c) render(c.data, true);
   if (c && !opt.force && Date.now() - c.t < fresh) return { success: true, data: c.data, cached: true };
-  const res = await api(action, payload);
+  const res = await (opt.single ? api(action, payload) : apiQ(action, payload));
   if (res.success) {
     const h = hashStr(JSON.stringify(res.data));
-    Store.set(userKey(key), { t: Date.now(), h, data: res.data });
+    DStore.set(userKey(key), { t: Date.now(), h, data: res.data });
     if (!c || c.h !== h) render(res.data, false);
   } else if (!c && opt.onError) opt.onError(res);
   else if (c && !res.code) toast('Menampilkan data tersimpan — ' + res.message, 'error');
@@ -123,7 +153,7 @@ async function swr(key, action, payload, render, opt) {
 function invalidateCache(prefixes) {
   try {
     const base = LS_PREFIX + userKey('');
-    Object.keys(localStorage).forEach((k) => { if (k.indexOf(base) === 0 && (!prefixes || prefixes.some((p) => k.indexOf(base + p) === 0))) localStorage.removeItem(k); });
+    [sessionStorage, localStorage].forEach((S) => Object.keys(S).forEach((k) => { if (k.indexOf(base) === 0 && (!prefixes || prefixes.some((p) => k.indexOf(base + p) === 0))) S.removeItem(k); }));
   } catch (e) { /* abaikan */ }
 }
 function warmUpServer() { try { fetch(CFG.GAS_URL + '?w=1&t=' + Date.now(), { mode: 'no-cors', cache: 'no-store' }).catch(() => {}); } catch (e) { /* abaikan */ } }
@@ -338,3 +368,19 @@ function yearOptions(sel, back, fwd) {
   return o;
 }
 function pager(shown, total, act) { return shown < total ? '<div style="text-align:center;margin-top:12px"><button class="btn soft" data-act="' + act + '">Muat lebih banyak (' + (total - shown) + ' lagi)</button></div>' : ''; }
+
+
+/* ---------- Prefetch: segarkan menu yang hampir pasti dibuka (niat kursor/jari + idle) ---------- */
+const PREFETCH = { anggota: () => ['anggotaList', 'ang:list', {}], pos: () => ['posList', 'pos:' + AppState.tahun, { tahun: AppState.tahun }] };
+const _pf = {};
+function prefetchPage(name) {
+  const p = PREFETCH[name] && PREFETCH[name](); if (!p || !AppState.user || _pf[name] && Date.now() - _pf[name] < 30000) return;
+  const c = DStore.get(userKey(p[1]), null); if (c && Date.now() - c.t < 30000) return;
+  _pf[name] = Date.now();
+  apiQ(p[0], p[2]).then((r) => { if (r.success) DStore.set(userKey(p[1]), { t: Date.now(), h: hashStr(JSON.stringify(r.data)), data: r.data }); });
+}
+function initPrefetch() {
+  const on = (e) => { const a = e.target.closest && e.target.closest('[data-nav]'); if (a) prefetchPage(a.dataset.nav); };
+  document.addEventListener('pointerover', on, { passive: true }); document.addEventListener('touchstart', on, { passive: true });
+  setTimeout(() => { ['anggota', 'pos'].forEach(prefetchPage); }, 2500);
+}
