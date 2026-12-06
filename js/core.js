@@ -56,7 +56,7 @@ function topLoad(on) {
 }
 
 /* ---------- API ---------- */
-const READ_ACTIONS = /^(bootstrap|dashboard|anggotaList|tabunganList|tabunganDetail|pencairanPreview|iuranList|iuranImportPreview|posList|expenseList|alokasiPreview|laporan|userList|logs|batch|laporanAnggota|anggotaLink|notifConfig|notifQueue|waAudience|waBlastList|waDevice|crmList|crmStats|crmDetail|crmExport)$/;
+const READ_ACTIONS = /^(bootstrap|dashboard|anggotaList|tabunganList|tabunganDetail|pencairanPreview|iuranList|iuranImportPreview|posList|expenseList|alokasiPreview|laporan|userList|logs|batch|laporanAnggota|laporanDetail|ttdGet|anggotaLink|notifConfig|notifQueue|waAudience|waBlastList|waDevice|crmList|crmStats|crmDetail|crmExport)$/;
 async function apiOnce(action, data, timeout, reqId) {
   const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), timeout), t0 = performance.now();
   try {

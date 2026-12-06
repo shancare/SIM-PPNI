@@ -50,15 +50,34 @@ registerPage('pengaturan', {
     '<div class="field"><label for="s-th">Tahun anggaran aktif</label><input class="input" id="s-th" name="TAHUN_AKTIF" inputmode="numeric" maxlength="4"></div></div>' +
     '<div class="grid g2" style="gap:12px"><div class="field"><label for="s-bk">Bank auto debit</label><input class="input" id="s-bk" name="BANK_NAMA" maxlength="60"></div>' +
     '<div class="field"><label for="s-tg">Tanggal auto debit</label><input class="input" id="s-tg" name="TGL_AUTODEBIT" inputmode="numeric" maxlength="2"></div></div>' +
+    '<div class="grid g2" style="gap:12px"><div class="field"><label for="s-ka">Alamat pada kop surat</label><input class="input" id="s-ka" name="KOP_ALAMAT" maxlength="160"></div>' +
+    '<div class="field"><label for="s-ke">Email pada kop surat</label><input class="input" id="s-ke" name="KOP_EMAIL" maxlength="100" inputmode="email"></div></div>' +
     '<div class="field"><label for="s-bl">Pengeluaran melebihi saldo pos</label><select class="input" id="s-bl" name="BLOKIR_SALDO"><option value="tidak">Beri peringatan saja</option><option value="ya">Tolak (blokir)</option></select></div>' +
     '<div class="grid g2" style="gap:12px"><div class="field"><label for="s-kt">Nama Ketua (tanda tangan cetakan)</label><input class="input" id="s-kt" name="NAMA_KETUA" maxlength="100" placeholder="Ns. ..., S.Kep"></div>' +
     '<div class="field"><label for="s-url">Alamat aplikasi (untuk link anggota)</label><input class="input" id="s-url" name="URL_APP" maxlength="200" inputmode="url" placeholder="https://nama.github.io/sim-iuran/"></div></div>' +
     '<button class="btn dark block" type="submit" data-act="savesettings">' + ic('check-circle') + 'Simpan Pengaturan</button></form>' +
+    '<div class="card"><h2 class="h-sm">' + ic('edit', 'ic-sm') + ' Tanda Tangan Ketua</h2><p class="small muted">Dicetak otomatis pada blok "Mengetahui, Ketua DPK PPNI" di laporan yang dikeluarkan pengurus (tidak tampil di link publik anggota). Gunakan gambar PNG berlatar transparan atau putih.</p>' +
+    '<div class="row wrap mt8" style="gap:12px;align-items:center"><div id="ttd-prev" style="width:200px;height:80px;border:1px dashed var(--stroke);border-radius:8px;display:flex;align-items:center;justify-content:center;background:#fff"><span class="small muted">Belum ada</span></div>' +
+    '<div class="stack" style="gap:8px"><label class="btn soft" for="ttd-file">' + ic('upload', 'ic-sm') + 'Pilih gambar</label><input type="file" id="ttd-file" accept="image/png,image/jpeg" hidden><button class="btn ghost sm" data-act="ttddel" id="ttd-del" hidden style="color:var(--bad)">Hapus tanda tangan</button></div></div></div>' +
     '<div class="card"><div class="row-between"><h2 class="h-sm">' + ic('wa', 'ic-sm') + ' Notifikasi WhatsApp & Email</h2><a class="btn soft sm" href="#/notif">Buka</a></div><p class="small muted">Token Fonnte, matriks event, blast, dan antrean kini ada di menu <b>WhatsApp &amp; Notifikasi</b>.</p></div>' +
     '<div class="card"><div class="row-between"><h2 class="h-sm">' + ic('clock', 'ic-sm') + ' Log Aktivitas</h2><button class="btn ghost icon" data-act="reloadlog" aria-label="Muat ulang log">' + ic('refresh', 'ic-sm') + '</button></div><div class="mt12" id="pg-logs">' + skeleton(1) + '</div></div></div>' +
     '<div class="stack"><div class="card"><div class="row-between"><h2 class="h-sm">' + ic('users', 'ic-sm') + ' Pengguna Aplikasi</h2><button class="btn soft" data-act="adduser">' + ic('user-plus', 'ic-sm') + 'Tambah</button></div><p class="small muted">Maksimal dipakai oleh pengurus; 260 anggota hanya berupa data.</p><div class="mt12" id="pg-users">' + skeleton(2) + '</div></div>' +
     '<button class="btn danger block" data-act="logout">' + ic('logout') + 'Keluar</button></div></div>',
   init(el) {
+    const ttdShow = (u) => { $('#ttd-prev', el).innerHTML = u ? '<img src="' + u + '" alt="Tanda tangan" style="max-width:100%;max-height:100%">' : '<span class="small muted">Belum ada</span>'; $('#ttd-del', el).hidden = !u; };
+    api('ttdGet').then((r) => { if (r.success) ttdShow(r.data.ttd); });
+    $('#ttd-file', el).addEventListener('change', async (e) => {
+      const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+      try {
+        const img = new Image(); img.src = URL.createObjectURL(f); await img.decode();
+        const k = Math.min(1, 360 / img.width, 140 / img.height), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        const u = c.toDataURL('image/png'); if (u.length > 45000) return toast('Gambar terlalu detail. Gunakan tanda tangan yang lebih sederhana / hitam putih.', 'error');
+        const r = await api('ttdSave', { dataUrl: u }); toast(r.message, r.success ? 'ok' : 'error'); if (r.success) ttdShow(u);
+      } catch (err) { toast('Gambar tidak dapat dibaca.', 'error'); }
+    });
+    el.addEventListener('click', async (e) => { const b = e.target.closest('[data-act=ttddel]'); if (!b) return; if (!await confirmDlg('Hapus tanda tangan Ketua dari sistem?', { danger: true, okText: 'Hapus' })) return; const r = await api('ttdSave', { dataUrl: '' }); toast(r.message, r.success ? 'ok' : 'error'); if (r.success) ttdShow(''); });
+
     bindRupiah(el);
     $('#pg-form', el).addEventListener('submit', async (e) => {
       e.preventDefault();

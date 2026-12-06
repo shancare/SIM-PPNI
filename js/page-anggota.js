@@ -5,9 +5,18 @@ const AG = { tab: 'daftar', q: '', limit: 40, list: null, tabData: null, tahun: 
 function agStatusBadge(s) { return { Aktif: '<span class="badge ok">Aktif</span>', Nonaktif: '<span class="badge mute">Nonaktif</span>', Purna: '<span class="badge info">Purna Tugas</span>', Berhenti: '<span class="badge warn">Berhenti</span>' }[s] || ''; }
 const matchQ = (r, q) => !q || (r.nama + ' ' + (r.nira || '')).toLowerCase().indexOf(q.toLowerCase()) > -1;
 
+function agActions(el) {
+  const box = $('#ag-actions', el); if (!box) return;
+  box.innerHTML = AG.tab === 'tabungan'
+    ? '<button class="btn soft" data-act="tbzip">' + ic('download', 'ic-sm') + 'PDF per anggota (zip)</button><button class="btn dark" data-act="tbprint">' + ic('printer', 'ic-sm') + 'Cetak PDF</button>'
+    : (isAdmin() ? '<button class="btn soft" data-act="import">' + ic('upload') + 'Impor</button><button class="btn dark" data-act="add">' + ic('user-plus') + 'Tambah Anggota</button>' : '');
+}
+/** Anggota yang sedang tampil di tab Tabungan (mengikuti pencarian & filter minus). */
+function tabunganTampil() { const d = AG.tabData; return d ? d.rows.filter((r) => matchQ(r, AG.q) && (!AG.onlyMinus || r.minus)) : []; }
 function renderAnggota(el) {
   $$('[data-tab]', el).forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === AG.tab));
   $('#ag-tahun-wrap', el).hidden = AG.tab !== 'tabungan';
+  agActions(el);
   if (AG.tab === 'daftar') renderDaftar(el); else renderTabungan(el);
 }
 
@@ -59,7 +68,7 @@ async function bukuDialog(id, nama) {
   };
   const d = openDialog({ title: 'Buku Tabungan', sub: esc(nama), body: '<div class="skel sk-card"></div>', wide: true, footer: '<button class="btn soft" data-act="close">Tutup</button><button class="btn soft" data-act="link">' + ic('copy', 'ic-sm') + 'Salin link</button><button class="btn dark" data-act="print">' + ic('printer', 'ic-sm') + 'Cetak</button>', footRow: true,
     actions: {
-      print: () => { if (!t) return; const s = AppState.boot.settings; printDocument(docTabunganHtml({ org: s.NAMA_ORG, ketua: s.NAMA_KETUA, anggota: t.anggota, tahunan: t.tahunan, saldo: t.saldo, dicairkan: t.dicairkan }), 'Laporan Tabungan - ' + nama); },
+      print: async () => { if (!t) return; const s = AppState.boot.settings; const ttd = await ambilTtd(); printDocument(docTabunganHtml({ ttd, org: s.NAMA_ORG, ketua: s.NAMA_KETUA, anggota: t.anggota, tahunan: t.tahunan, saldo: t.saldo, dicairkan: t.dicairkan }), 'Laporan Tabungan - ' + nama); },
       link: async () => { const u = await getLink(); if (u) salinLink(u); }
     } });
   const res = await api('tabunganDetail', { idAnggota: id });
@@ -188,12 +197,12 @@ registerPage('anggota', {
   init(el) {
     $('#ag-q', el).addEventListener('input', debounce((e) => { AG.q = e.target.value.trim(); AG.limit = 40; renderAnggota(el); }, 250));
     $('#ag-tahun', el).addEventListener('change', (e) => { AG.tahun = Number(e.target.value); AG.tabData = null; this.show(el); });
-    if (isAdmin()) $('#ag-actions', el).innerHTML = '<button class="btn soft" data-act="import">' + ic('upload') + 'Impor</button><button class="btn dark" data-act="add">' + ic('user-plus') + 'Tambah Anggota</button>';
     el.addEventListener('click', (e) => {
       const t = e.target.closest('[data-tab]'); if (t) { AG.tab = t.dataset.tab; AG.limit = 40; AG.onlyMinus = false; this.show(el); return; }
       const b = e.target.closest('[data-act]'); if (!b) return;
       const card = b.closest('[data-id]'), id = card && card.dataset.id, a = b.dataset.act;
       const m = id && ((AG.list || []).find((x) => x.id === id) || ((AG.tabData && AG.tabData.rows) || []).find((x) => x.id === id));
+      if (a === 'tbprint' || a === 'tbzip') { const rows = tabunganTampil(); if (!rows.length) return toast('Tidak ada anggota untuk dicetak.', 'error'); return cetakLembar(rows.length === (AG.tabData.rows || []).length ? [] : rows.map((r) => r.id), a === 'tbzip' ? 'zip' : 'print'); }
       if (a === 'mlink' && id) { api('anggotaLink', { id }).then((r) => r.success ? salinLink(linkLaporanUrl(r.data.token, r.data.url)) : toast(r.message, 'error')); }
       else if (a === 'add') memberDialog(); else if (a === 'edit' && m) memberDialog(AG.list.find((x) => x.id === id)); else if (a === 'import') importAnggotaDialog();
       else if (a === 'buku' && m) bukuDialog(id, m.nama); else if (a === 'cair' && m) cairDialog(id, m.nama);

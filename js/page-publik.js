@@ -2,13 +2,63 @@
 /* ===== Dokumen cetak laporan tabungan anggota + halaman publik (link anggota) ===== */
 
 /** Bangun dokumen A4 laporan tabungan 1 anggota. d = {org, ketua, anggota:{nama,nira,status}, tahunan[], saldo, dicairkan, dicetak}. */
+/** Kop surat resmi DPK (logo PPNI, 3 baris judul, alamat sekretariat, email, garis ganda). */
+function kopHtml(d) {
+  const st = (typeof AppState !== 'undefined' && AppState.boot && AppState.boot.settings) || {};
+  const alamat = d.alamat || st.KOP_ALAMAT || '', email = d.email || st.KOP_EMAIL || '';
+  return '<div class="kop"><img src="img/logo-ppni.png" alt=""><div class="kop-t"><div class="k1">DEWAN PENGURUS KOMISARIAT</div><div class="k1">PERSATUAN PERAWAT NASIONAL INDONESIA (PPNI)</div><div class="k2">RSUD PROF DR SOEKANDAR</div>' +
+    (alamat ? '<div class="k3">' + esc(alamat) + '</div>' : '') + (email ? '<div class="k3">Email: <span class="k-mail">' + esc(email) + '</span></div>' : '') + '</div></div>';
+}
+const trTahunan = (r) => '<tr><td>' + r.tahun + '</td><td class="r">' + r.bulan + '</td><td class="r">' + rp(r.terbayar) + '</td><td class="r">' + (r.dialokasi ? rp(r.potongan) : '–') + '</td><td class="r">' + (r.dialokasi ? rp(r.tabungan) : '–') + '</td><td>' + (r.dialokasi ? 'Dialokasi' : 'Belum dialokasi') + '</td></tr>';
+const tglCetak = () => new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+const ttdGap = (ttd) => ttd ? '<div class="pd-gap"><img class="ttd" src="' + ttd + '" alt=""></div>' : '<div class="pd-gap"></div>';
+const signKetua = (ketua, ttd) => '<div class="pd-sign one"><div><div>Mojokerto, ' + esc(tglCetak()) + '<br>Mengetahui,<br>Ketua DPK PPNI</div>' + ttdGap(ttd) + '<div class="pd-name">' + esc(ketua || '(.............................)') + '</div></div></div>';
+
+/** Laporan rekap (semua jenis) untuk cetak/PDF dengan kop surat. */
+function docRekapHtml(d) {
+  const cell = (c, v) => c.t === 'rp' ? rp(v) : esc(v == null ? '' : v);
+  const body = d.sections.map((s) => {
+    const cls = (c) => (c.t === 'rp' || c.t === 'int') ? ' class="r"' : '';
+    return (s.title ? '<h3 class="pd-h3">' + esc(s.title) + '</h3>' : '') + '<table class="pd-tbl pd-sm"><thead><tr>' + s.columns.map((c) => '<th' + cls(c) + '>' + esc(c.k) + '</th>').join('') + '</tr></thead><tbody>' +
+      s.rows.map((r) => '<tr>' + s.columns.map((c, i) => '<td' + cls(c) + '>' + cell(c, r[i]) + '</td>').join('') + '</tr>').join('') + '</tbody>' +
+      (s.footer ? '<tfoot><tr>' + s.columns.map((c, i) => '<td' + cls(c) + '><b>' + cell(c, s.footer[i]) + '</b></td>').join('') + '</tr></tfoot>' : '') + '</table>';
+  }).join('');
+  return kopHtml(d) + '<h1 class="pd-title">' + esc((d.judul || '').toUpperCase()) + '</h1>' + (d.catatan ? '<p class="pd-note">' + esc(d.catatan) + '</p>' : '') + body +
+    '<p class="pd-note">Dicetak ' + esc(d.dicetak || '') + ' oleh ' + esc(d.oleh || '') + '</p>' + signKetua(d.ketua, d.ttd);
+}
+
+/** Ringkas riwayat bila lebih dari `maks` baris: tahun tertua digabung jadi satu baris agar kotak tetap muat. */
+function ringkasTahun(rows, maks) {
+  if (rows.length <= maks) return rows;
+  const lama = rows.slice(0, rows.length - (maks - 1)), sisa = rows.slice(rows.length - (maks - 1));
+  const sum = (k) => lama.reduce((s, r) => s + (r.dialokasi ? (r[k] || 0) : k === 'terbayar' ? r[k] : 0), 0);
+  return [{ tahun: lama[0].tahun + '–' + lama[lama.length - 1].tahun, bulan: lama.reduce((s, r) => s + r.bulan, 0), terbayar: sum('terbayar'), potongan: sum('potongan'), tabungan: sum('tabungan'), dialokasi: lama.every((r) => r.dialokasi) }].concat(sisa);
+}
+
+/** Laporan tabungan banyak anggota: grid 2×2 (4 anggota per halaman A4), tiap kotak lengkap dengan kop & tanda tangan Ketua. */
+function docDetailHtml(d) {
+  const kopMini = () => { const st = (typeof AppState !== 'undefined' && AppState.boot && AppState.boot.settings) || {}, al = d.alamat || st.KOP_ALAMAT || '', em = d.email || st.KOP_EMAIL || '';
+    return '<div class="kop kop-s"><img src="img/logo-ppni.png" alt=""><div class="kop-t"><div class="k1">DEWAN PENGURUS KOMISARIAT<br>PERSATUAN PERAWAT NASIONAL INDONESIA (PPNI)</div><div class="k2">RSUD PROF DR SOEKANDAR</div><div class="k3">' + esc(al) + (em ? ' · Email: <span class="k-mail">' + esc(em) + '</span>' : '') + '</div></div></div>'; };
+  const sel = (m) => {
+    const rows = ringkasTahun(m.tahunan || [], 11), sumT = (m.tahunan || []).filter((r) => r.dialokasi).reduce((s, r) => s + r.tabungan, 0);
+    return '<section class="pd-cell">' + kopMini() + '<div class="c-ttl">LAPORAN TABUNGAN ANGGOTA</div><div class="c-id"><b>' + esc(m.nama) + '</b><span>NIRA ' + esc(m.nira || '-') + ' · ' + esc(m.status || '') + '</span></div>' +
+      '<table class="pd-tbl pd-xs"><thead><tr><th>Tahun</th><th>Bln</th><th>Iuran</th><th>Potongan</th><th>Tabungan</th></tr></thead><tbody>' +
+      (rows.length ? rows.map((r) => '<tr><td>' + r.tahun + (r.dialokasi ? '' : '*') + '</td><td class="r">' + r.bulan + '</td><td class="r">' + rp(r.terbayar) + '</td><td class="r">' + (r.dialokasi ? rp(r.potongan) : '–') + '</td><td class="r">' + (r.dialokasi ? rp(r.tabungan) : '–') + '</td></tr>').join('') : '<tr><td colspan="5" style="text-align:center">Belum ada riwayat iuran.</td></tr>') +
+      '</tbody><tfoot>' + (m.dicairkan ? '<tr><td colspan="4" class="r">Total tabungan ' + rp(sumT) + ' − pencairan</td><td class="r">' + rp(m.dicairkan) + '</td></tr>' : '') + '<tr><td colspan="4" class="r">SALDO TABUNGAN</td><td class="r">' + rp(m.saldo || 0) + '</td></tr></tfoot></table>' +
+      '<div class="c-note">* belum dialokasi · per ' + esc(tglCetak()) + '</div>' +
+      '<div class="c-sign"><div>Mojokerto, ' + esc(tglCetak()) + '<br>Mengetahui, Ketua DPK PPNI</div><div class="c-gap">' + (d.ttd ? '<img class="ttd" src="' + d.ttd + '" alt="">' : '') + '</div><div class="c-nm">' + esc(d.ketua || '(.............................)') + '</div></div></section>';
+  };
+  const hal = []; for (let i = 0; i < d.rows.length; i += 4) hal.push(d.rows.slice(i, i + 4));
+  return hal.map((g) => '<div class="pd-grid">' + g.map(sel).join('') + '</div>').join('') || kopHtml(d) + '<p>Tidak ada anggota.</p>';
+}
+
 function docTabunganHtml(d) {
   const a = d.anggota || {}, rows = d.tahunan || [];
   const ketua = d.ketua || '';
   const tgl = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
   const body = rows.length ? rows.map((r) => '<tr><td>' + r.tahun + '</td><td class="r">' + r.bulan + '</td><td class="r">' + rp(r.terbayar) + '</td><td class="r">' + (r.dialokasi ? rp(r.potongan) : '–') + '</td><td class="r">' + (r.dialokasi ? rp(r.tabungan) : '–') + '</td><td>' + (r.dialokasi ? 'Dialokasi' : 'Belum dialokasi') + '</td></tr>').join('') : '<tr><td colspan="6" style="text-align:center">Belum ada riwayat iuran.</td></tr>';
   const sumT = rows.filter((r) => r.dialokasi).reduce((s, r) => s + r.tabungan, 0);
-  return '<div class="pd-head"><div class="pd-logos"><img src="img/logo-rsud.png" alt=""><img src="img/logo-ppni.png" alt=""></div><div><div class="pd-org">' + esc(d.org || '') + '</div><div class="pd-sub">Dewan Pengurus Komisariat (DPK) PPNI — RSUD Soekandar</div></div></div>' +
+  return kopHtml(d)+
     '<h1 class="pd-title">LAPORAN TABUNGAN ANGGOTA</h1>' +
     '<table class="pd-id"><tr><td>Nama</td><td>: <b>' + esc(a.nama || '') + '</b></td></tr><tr><td>NIRA</td><td>: ' + esc(a.nira || '-') + '</td></tr><tr><td>Status</td><td>: ' + esc(a.status || '') + '</td></tr><tr><td>Per tanggal</td><td>: ' + esc(tgl) + '</td></tr></table>' +
     '<table class="pd-tbl"><thead><tr><th>Tahun</th><th>Bulan terbayar</th><th>Iuran terbayar</th><th>Potongan pos</th><th>Tabungan tahun</th><th>Keterangan</th></tr></thead><tbody>' + body + '</tbody>' +
@@ -16,14 +66,14 @@ function docTabunganHtml(d) {
     '<tr><td colspan="4" style="text-align:right">Dikurangi pencairan</td><td class="r">' + rp(d.dicairkan || 0) + '</td><td></td></tr>' +
     '<tr class="pd-sal"><td colspan="4" style="text-align:right">SALDO TABUNGAN</td><td class="r">' + rp(d.saldo || 0) + '</td><td></td></tr></tfoot></table>' +
     '<p class="pd-note">Tabungan tahun = iuran terbayar − potongan pos non-tabungan (Kegiatan, Sosial, dll). Tahun yang belum dialokasikan belum ikut dihitung dalam saldo.</p>' +
-    '<div class="pd-sign"><div><div>Anggota,</div><div class="pd-gap"></div><div class="pd-name">' + esc(a.nama || '') + '</div></div><div><div>Mengetahui,<br>Ketua DPK PPNI</div><div class="pd-gap"></div><div class="pd-name">' + esc(ketua || '(.............................)') + '</div></div></div>';
+    '<div class="pd-sign"><div><div>Anggota,</div><div class="pd-gap"></div><div class="pd-name">' + esc(a.nama || '') + '</div></div><div><div>Mengetahui,<br>Ketua DPK PPNI</div>' + ttdGap(d.ttd) + '<div class="pd-name">' + esc(ketua || '(.............................)') + '</div></div></div>';
 }
 
 /** Cetak dokumen HTML tersendiri (menyembunyikan seluruh aplikasi saat mencetak). */
-function printDocument(html, title) {
+function printDocument(html, title, mode) {
   let root = document.getElementById('print-root');
   if (!root) { root = document.createElement('div'); root.id = 'print-root'; document.body.appendChild(root); }
-  root.className = 'print-doc'; root.innerHTML = html;
+  root.className = 'print-doc' + (mode === 'grid' ? ' gridmode' : mode ? ' land' : ''); root.innerHTML = html;
   const old = document.title; if (title) document.title = title;
   document.body.classList.add('print-mode');
   const done = () => { document.body.classList.remove('print-mode'); document.title = old; root.innerHTML = ''; removeEventListener('afterprint', done); };

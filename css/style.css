@@ -371,10 +371,36 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 
 .pd-note { font-size: 10px; margin-top: 8px; }
 .pd-sign { display: flex; justify-content: space-between; margin-top: 34px; text-align: center; page-break-inside: avoid; }
 .pd-sign > div { width: 45%; } .pd-gap { height: 70px; } .pd-name { font-weight: 700; text-decoration: underline; }
-@page doc { size: A4 portrait; margin: 16mm; }
+.kop { display: flex; align-items: center; gap: 14px; border-bottom: 3px double #000; padding-bottom: 8px; margin-bottom: 12px; font-family: 'Times New Roman', Times, serif; color: #000; }
+.kop img { height: 76px; width: 76px; object-fit: contain; flex: none; }
+.kop-t { flex: 1; text-align: center; line-height: 1.25; }
+.kop-t .k1 { font-size: 15px; font-weight: 700; } .kop-t .k2 { font-size: 17px; font-weight: 700; margin: 1px 0; } .kop-t .k3 { font-size: 11.5px; font-weight: 700; } .k-mail { color: #0563c1; }
+.pd-sm { font-size: 11px; } .pd-sm th, .pd-sm td { padding: 3px 5px; } .pd-h3 { font-size: 13px; margin: 12px 0 4px; }
+.pd-mem { break-inside: avoid; page-break-inside: avoid; margin-top: 10px; } .pd-mem .pd-tbl { margin-top: 3px; }
+.pd-mem-h { display: flex; justify-content: space-between; font-size: 12px; border-bottom: 1px solid #000; padding-bottom: 2px; }
+.pd-page { break-after: page; page-break-after: always; } .pd-page:last-child { break-after: auto; page-break-after: auto; }
+.pd-sign.one { justify-content: flex-end; } .pd-sign.one > div { width: 45%; }
+@page doc { size: A4 portrait; margin: 14mm; }
+@page docgrid { size: A4 portrait; margin: 8mm; }
+.pd-grid { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; width: 194mm; height: 280mm; break-after: page; page-break-after: always; }
+.pd-grid:last-child { break-after: auto; page-break-after: auto; }
+.pd-cell { display: flex; flex-direction: column; padding: 4mm 4.5mm; overflow: hidden; font-size: 8pt; border-right: 1px dashed #888; border-bottom: 1px dashed #888; }
+.pd-cell:nth-child(even) { border-right: 0; } .pd-cell:nth-child(n+3) { border-bottom: 0; }
+.kop-s { gap: 6px; padding-bottom: 3px; margin-bottom: 0; border-bottom-width: 2.5px; } .kop-s img { height: 11mm; width: 11mm; }
+.kop-s .k1 { font-size: 6.6pt; } .kop-s .k2 { font-size: 8.4pt; margin: 0; } .kop-s .k3 { font-size: 5.5pt; }
+.c-ttl { text-align: center; font-weight: 700; font-size: 8.2pt; text-decoration: underline; margin: 5px 0 3px; }
+.c-id { display: flex; justify-content: space-between; gap: 6px; font-size: 7.6pt; margin-bottom: 3px; }
+.pd-xs { font-size: 7.4pt; margin-top: 0; } .pd-xs th, .pd-xs td { padding: 1.6px 3px; } .pd-xs tfoot td { font-weight: 700; }
+.c-note { font-size: 6pt; margin-top: 2px; }
+.c-sign { margin-top: auto; align-self: flex-end; text-align: center; font-size: 7.2pt; width: 52%; }
+.c-gap { height: 12mm; display: flex; align-items: center; justify-content: center; } .c-nm { font-weight: 700; text-decoration: underline; }
+img.ttd { max-height: 100%; max-width: 100%; object-fit: contain; } .pd-gap { display: flex; align-items: center; justify-content: center; }
+@page docland { size: A4 landscape; margin: 12mm; }
 @media print {
   body.print-mode #app, body.print-mode #topload, body.print-mode .toasts, body.print-mode .overlay { display: none !important; }
   body.print-mode #print-root { display: block !important; page: doc; }
+  body.print-mode #print-root.land { page: docland; }
+  body.print-mode #print-root.gridmode { page: docgrid; }
   .pub { background: #fff; padding: 0; } .pub-card { box-shadow: none; max-width: none; }
 }
 .pub-card table.tbl { min-width: 0; font-size: 13px; } .pub-card .tbl th, .pub-card .tbl td { padding: 8px 6px; } .pub-card .tbl th { font-size: 10px; white-space: normal; }
