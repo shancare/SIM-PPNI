@@ -174,7 +174,8 @@ async function importDialog() {
       '<div class="field"><label for="i-file">Unggah berkas Excel/CSV dari bank (opsional)</label><input class="input" type="file" id="i-file" accept=".xlsx,.csv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="padding-top:10px"><div class="hint">Baris yang mengandung kata "gagal/sukses" akan dipisah otomatis. Periksa hasilnya sebelum melanjutkan.</div></div>' +
       '<div class="field"><label for="i-ber">Daftar BERHASIL</label><textarea class="input" id="i-ber" name="ber" rows="5" placeholder="Ns. Hendra Kurniawan, A.Md.Kep&#10;Siti Rahmawati"></textarea></div>' +
       '<div class="field"><label for="i-gag">Daftar GAGAL — format: Nama | alasan</label><textarea class="input" id="i-gag" name="gag" rows="5" placeholder="Dewi Sartika | Saldo tidak cukup&#10;Bambang Prakoso | Rekening pasif"></textarea></div>' +
-      '<label class="check"><input type="checkbox" name="sisa" id="i-sisa"><span>Anggota aktif yang <b>tidak disebut</b> di kedua daftar dianggap <b>berhasil</b><br><span class="hint">Berguna jika bank hanya mengirim daftar yang gagal.</span></span></label>',
+      '<label class="check"><input type="checkbox" name="sisa" id="i-sisa"><span>Anggota aktif yang <b>tidak disebut</b> di kedua daftar dianggap <b>berhasil</b><br><span class="hint">Berguna jika bank hanya mengirim daftar yang gagal.</span></span></label>' +
+      '<label class="check mt8"><input type="checkbox" name="tanpaNotif" id="i-nn"><span><b>Jangan kirim notifikasi WA</b> untuk impor ini<br><span class="hint">Centang untuk memasukkan data bulan-bulan yang sudah lewat (migrasi), agar anggota tidak dibanjiri pesan lama.</span></span></label>',
     footer: '<button class="btn soft" data-act="close">Batal</button><button class="btn dark" data-act="check">' + ic('search') + 'Periksa Data</button>', footRow: true,
     actions: { check: () => doPreview() }
   });
@@ -209,7 +210,7 @@ async function importDialog() {
     ACT.back = () => { d.close(); importDialog(); };
     ACT.commit = async () => {
       const resolved = {}; $$('select[data-nm]', d.el).forEach((s) => { if (s.value) resolved[s.dataset.nm] = s.value; });
-      const res = await api('iuranImportCommit', { periode: v.periode, tanggal: v.tanggal, berhasil, gagal, resolved, sisaBerhasil: !!v.sisa });
+      const res = await api('iuranImportCommit', { periode: v.periode, tanggal: v.tanggal, berhasil, gagal, resolved, sisaBerhasil: !!v.sisa, tanpaNotif: !!v.tanpaNotif });
       if (!res.success) return toast(res.message, 'error');
       d.close(); toast(res.message);
       IU.periode = v.periode; dataChanged(['dashboard']); refreshPage('iuran');

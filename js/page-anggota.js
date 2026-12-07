@@ -9,7 +9,7 @@ function agActions(el) {
   const box = $('#ag-actions', el); if (!box) return;
   box.innerHTML = AG.tab === 'tabungan'
     ? '<button class="btn soft" data-act="tbzip">' + ic('download', 'ic-sm') + 'PDF per anggota (zip)</button><button class="btn dark" data-act="tbprint">' + ic('printer', 'ic-sm') + 'Cetak PDF</button>'
-    : (isAdmin() ? '<button class="btn soft" data-act="import">' + ic('upload') + 'Impor</button><button class="btn dark" data-act="add">' + ic('user-plus') + 'Tambah Anggota</button>' : '');
+    : (isAdmin() ? '<button class="btn soft" data-act="saldoawal">' + ic('wallet', 'ic-sm') + 'Saldo Awal</button><button class="btn soft" data-act="import">' + ic('upload') + 'Impor</button><button class="btn dark" data-act="add">' + ic('user-plus') + 'Tambah Anggota</button>' : '');
 }
 /** Anggota yang sedang tampil di tab Tabungan (mengikuti pencarian & filter minus). */
 function tabunganTampil() { const d = AG.tabData; return d ? d.rows.filter((r) => matchQ(r, AG.q) && (!AG.onlyMinus || r.minus)) : []; }
@@ -76,7 +76,7 @@ async function bukuDialog(id, nama) {
   t = res.data;
   d.setBody('<div class="grid g2" style="gap:10px"><div class="card-flat"><div class="micro">Saldo tabungan saat ini</div><div class="big-num ' + (t.saldo < 0 ? 'neg' : '') + '">' + rp(t.saldo) + '</div></div><div class="card-flat"><div class="micro">Sudah dicairkan</div><div class="big-num" style="color:var(--muted)">' + rp(t.dicairkan) + '</div></div></div>' +
     '<div class="tbl-wrap mt12"><table class="tbl"><thead><tr><th>Tahun</th><th class="r">Iuran</th><th class="r">Potongan pos</th><th class="r">Tabungan</th><th>Status</th></tr></thead><tbody>' +
-    (t.tahunan.length ? t.tahunan.map((r) => '<tr><td><b>' + r.tahun + '</b><div class="small muted">' + r.bulan + ' bulan</div></td><td class="r num">' + rp(r.terbayar) + '</td><td class="r num">' + (r.dialokasi ? rp(r.potongan) : '–') + '</td><td class="r num ' + (r.dialokasi && r.tabungan < 0 ? 'neg' : '') + '">' + (r.dialokasi ? rp(r.tabungan) : '–') + '</td><td>' + (r.dialokasi ? '<span class="badge ok">Dialokasi</span>' : '<span class="badge warn">Belum dialokasi</span>') + '</td></tr>').join('') : '<tr><td colspan="5" class="c muted">Belum ada riwayat iuran.</td></tr>') + '</tbody></table></div>' +
+    (t.tahunan.length ? t.tahunan.map((r) => '<tr><td><b>' + r.tahun + '</b><div class="small muted">' + (r.awal ? 'saldo awal' : r.bulan + ' bulan') + '</div></td><td class="r num">' + rp(r.terbayar) + '</td><td class="r num">' + (r.dialokasi ? rp(r.potongan) : '–') + '</td><td class="r num ' + (r.dialokasi && r.tabungan < 0 ? 'neg' : '') + '">' + (r.dialokasi ? rp(r.tabungan) : '–') + '</td><td>' + (r.dialokasi ? '<span class="badge ok">Dialokasi</span>' : '<span class="badge warn">Belum dialokasi</span>') + '</td></tr>').join('') : '<tr><td colspan="5" class="c muted">Belum ada riwayat iuran.</td></tr>') + '</tbody></table></div>' +
     '<p class="small muted mt12">Rumus: Tabungan tahun = iuran terbayar − potongan pos non-tabungan. Tabungan tahun yang belum dialokasikan belum ikut dihitung dalam saldo.</p>' +
     (t.anggota.wa ? '<div class="mt12"><button class="btn wa block" data-act="walink">' + ic('wa', 'ic-sm') + 'Kirim link laporan via WhatsApp</button></div>' : ''));
   const wb = d.el.querySelector('[data-act="walink"]');
@@ -204,7 +204,7 @@ registerPage('anggota', {
       const m = id && ((AG.list || []).find((x) => x.id === id) || ((AG.tabData && AG.tabData.rows) || []).find((x) => x.id === id));
       if (a === 'tbprint' || a === 'tbzip') { const rows = tabunganTampil(); if (!rows.length) return toast('Tidak ada anggota untuk dicetak.', 'error'); return cetakLembar(rows.length === (AG.tabData.rows || []).length ? [] : rows.map((r) => r.id), a === 'tbzip' ? 'zip' : 'print'); }
       if (a === 'mlink' && id) { api('anggotaLink', { id }).then((r) => r.success ? salinLink(linkLaporanUrl(r.data.token, r.data.url)) : toast(r.message, 'error')); }
-      else if (a === 'add') memberDialog(); else if (a === 'edit' && m) memberDialog(AG.list.find((x) => x.id === id)); else if (a === 'import') importAnggotaDialog();
+      else if (a === 'add') memberDialog(); else if (a === 'edit' && m) memberDialog(AG.list.find((x) => x.id === id)); else if (a === 'import') importAnggotaDialog(); else if (a === 'saldoawal') saldoAwalDialog();
       else if (a === 'buku' && m) bukuDialog(id, m.nama); else if (a === 'cair' && m) cairDialog(id, m.nama);
       else if (a === 'more') { AG.limit += 40; renderAnggota(el); } else if (a === 'onlyminus') { AG.onlyMinus = !AG.onlyMinus; renderAnggota(el); }
       else if (a === 'retry') this.show(el, null, { force: true });
@@ -222,3 +222,49 @@ registerPage('anggota', {
     else swr('tab:' + AG.tahun, 'tabunganList', { tahun: AG.tahun }, (d) => { AG.tabData = d; renderAnggota(el); }, { force: opt.force, fresh: 30000, onError: err });
   }
 });
+
+/* ---------- Saldo awal tabungan (migrasi) ---------- */
+function parseSaldo(text) {
+  return String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => {
+    const m = l.match(/^(.*?)[;\t]\s*"?([\d.,\s-]+)"?\s*$/); if (!m) return null;
+    const v = Number(m[2].replace(/[.,\s]/g, '')); return isFinite(v) && m[1].trim() ? { nama: m[1].replace(/^"|"$/g, '').trim(), saldo: v } : null;
+  }).filter(Boolean);
+}
+async function saldoAwalDialog() {
+  const cur = await api('saldoAwalList');
+  const ada = cur.success && cur.data.rows.length ? cur.data : null;
+  const thn = ada ? ada.tahun : (new Date().getFullYear() - 1);
+  const d = openDialog({
+    title: 'Saldo Awal Tabungan', wide: true,
+    sub: 'Saldo tabungan setiap anggota per <b>31 Desember</b> sebelum aplikasi dipakai. Iuran mulai dicatat dari tahun berikutnya.',
+    body: (ada ? '<div class="notice info">' + ic('info', 'ic-sm') + '<span>Saldo awal tahun <b>' + ada.tahun + '</b> sudah tersimpan untuk <b>' + ada.rows.length + '</b> anggota (total <b>' + rp(ada.total) + '</b>). Menyimpan ulang akan <b>menggantikan</b> seluruhnya.</span></div>' : '') +
+      '<div class="field mt8"><label for="sa-th">Tahun saldo awal</label><input class="input" id="sa-th" type="number" value="' + thn + '" min="2000" max="' + (new Date().getFullYear() - 1) + '"' + (ada ? ' readonly' : '') + '></div>' +
+      '<div class="field"><label for="sa-file">Berkas Excel / CSV (opsional)</label><input class="input" type="file" id="sa-file" accept=".xlsx,.csv,.txt" style="padding-top:10px"></div>' +
+      '<div class="field"><label for="sa-txt">Nama ; Saldo (satu baris per anggota)</label><textarea class="input" id="sa-txt" rows="8" placeholder="Ns. Dewi Sartika, S.Kep;1250000"></textarea><div class="hint" id="sa-cnt">0 baris terbaca</div></div>' +
+      '<div id="sa-prev"></div>',
+    footer: '<button class="btn soft" data-act="close">Batal</button><button class="btn soft" data-act="cek">' + ic('search') + 'Periksa</button><button class="btn dark" data-act="simpan" disabled>' + ic('check-circle') + 'Simpan Saldo Awal</button>', footRow: true,
+    actions: {
+      cek: async () => {
+        const rows = parseSaldo($('#sa-txt', d.el).value); if (!rows.length) return toast('Belum ada baris yang terbaca. Format: Nama;Saldo', 'error');
+        const res = await api('saldoAwalPreview', { rows }); if (!res.success) return toast(res.message, 'error');
+        const p = res.data; SA = p;
+        $('#sa-prev', d.el).innerHTML = '<div class="notice ok">' + ic('check-circle', 'ic-sm') + '<span><b>' + p.matched.length + '</b> anggota cocok · total <b>' + rp(p.total) + '</b> (cocokkan dengan total buku Anda)</span></div>' +
+          (p.unmatched.length ? '<div class="notice warn mt8">' + ic('alert-triangle', 'ic-sm') + '<span><b>' + p.unmatched.length + '</b> nama tidak cocok (tidak disimpan): ' + p.unmatched.slice(0, 12).map((x) => esc(x.nama)).join('; ') + (p.unmatched.length > 12 ? '…' : '') + '</span></div>' : '') +
+          (p.dobel.length ? '<div class="notice warn mt8">' + ic('alert-triangle', 'ic-sm') + '<span>Nama dobel (diabaikan): ' + p.dobel.map(esc).join('; ') + '</span></div>' : '') +
+          (p.matched.some((x) => x.cair) ? '<div class="notice warn mt8">' + ic('alert-triangle', 'ic-sm') + '<span>Sudah dicairkan: ' + p.matched.filter((x) => x.cair).map((x) => esc(x.nama)).join('; ') + ' — sebaiknya jangan diberi saldo awal.</span></div>' : '') +
+          (p.tanpaSaldo.length ? '<div class="notice info mt8">' + ic('info', 'ic-sm') + '<span><b>' + p.tanpaSaldo.length + '</b> anggota aktif tanpa saldo (dianggap 0): ' + p.tanpaSaldo.slice(0, 12).map(esc).join('; ') + (p.tanpaSaldo.length > 12 ? '…' : '') + '</span></div>' : '');
+        $('[data-act="simpan"]', d.el).disabled = !p.matched.length;
+      },
+      simpan: async () => {
+        if (!SA || !SA.matched.length) return;
+        const res = await api('saldoAwalSave', { tahun: Number($('#sa-th', d.el).value), rows: SA.matched.map((x) => ({ id: x.id, saldo: x.saldo })) });
+        if (!res.success) return toast(res.message, 'error');
+        d.close(); toast(res.message); dataChanged(['dashboard', 'iuran', 'laporan']); AG.list = null; AG.tabData = null; refreshPage('anggota');
+      }
+    }
+  });
+  let SA = null;
+  const upd = () => { SA = null; $('#sa-prev', d.el).innerHTML = ''; $('[data-act="simpan"]', d.el).disabled = true; $('#sa-cnt', d.el).textContent = parseSaldo($('#sa-txt', d.el).value).length + ' baris terbaca'; };
+  $('#sa-txt', d.el).addEventListener('input', upd);
+  $('#sa-file', d.el).addEventListener('change', async (e) => { const f = e.target.files[0]; if (!f) return; try { $('#sa-txt', d.el).value = (await readTableFile(f)).split('\n').map((l) => l.replace(/^(.*)\t/, '$1;')).join('\n'); upd(); toast($('#sa-cnt', d.el).textContent); } catch (err) { toast(err.message, 'error'); } });
+}

@@ -50,7 +50,7 @@ async function pdfAnggota(PDFLib, m, d, logoBytes) {
   };
   tbl(cols.map((c) => c[0]), true);
   const rows = ringkasTahun(m.tahunan || [], 22);
-  rows.forEach((r) => tbl([String(r.tahun) + (r.dialokasi ? '' : '*'), String(r.bulan), rp(r.terbayar), r.dialokasi ? rp(r.potongan) : '-', r.dialokasi ? rp(r.tabungan) : '-']));
+  rows.forEach((r) => tbl([String(r.tahun) + (r.awal ? ' (saldo awal)' : r.dialokasi ? '' : '*'), r.awal ? '-' : String(r.bulan), rp(r.terbayar), r.dialokasi ? rp(r.potongan) : '-', r.dialokasi ? rp(r.tabungan) : '-']));
   if (!rows.length) { y -= rh; pg.drawRectangle({ x: M, y, width: W - 2 * M, height: rh, borderColor: rgb(0, 0, 0), borderWidth: 0.6 }); txt('Belum ada riwayat iuran.', 0, y + 5, { c: 1, s: 9 }); }
   const sumT = (m.tahunan || []).filter((r) => r.dialokasi).reduce((s, r) => s + r.tabungan, 0);
   const foot = (label, val, bd) => { y -= rh; pg.drawRectangle({ x: M, y, width: W - 2 * M, height: rh, borderColor: rgb(0, 0, 0), borderWidth: 0.6 }); txt(label, W - M - cols[4][1] - 5, y + 5, { r: 1, s: 9, f: bold }); txt(val, W - M - 5, y + 5, { r: 1, s: 9, f: bold }); };
