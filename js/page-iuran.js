@@ -229,7 +229,7 @@ registerPage('iuran', {
   template: () => '<div class="page-head"><div><h1 class="h-lg">Iuran & Auto Debit</h1><p class="muted">Rekonsiliasi laporan bank dan tindak lanjut tunggakan anggota</p></div><div class="actions" id="iu-actions"></div></div>' +
     '<div class="card"><div class="row-between wrap"><div class="month-nav"><button class="btn soft icon" id="iu-prev" aria-label="Bulan sebelumnya">' + ic('chev-l') + '</button><span class="cur-month">' + ic('calendar', 'ic-sm') + '<span id="iu-month"></span></span><button class="btn soft icon" id="iu-next" aria-label="Bulan berikutnya">' + ic('chev-r') + '</button></div>' +
     '<span class="badge mute" id="iu-count"></span></div><div class="grid g3 mt12" id="iu-sum" style="gap:10px"><div class="skel sk-card"></div><div class="skel sk-card"></div><div class="skel sk-card"></div></div></div>' +
-    '<div class="banner mt16" id="iu-import" hidden><div class="row-between wrap" style="gap:12px"><div class="row" style="gap:12px"><span class="initial" style="background:rgba(255,255,255,.16);color:#fff">' + ic('upload') + '</span><div><div class="title">Impor Rekap Bank ' + '</div><div class="small" style="opacity:.85">Sinkronisasi hasil auto debit (CSV / tempel daftar nama)</div></div></div><button class="btn" style="background:#fff;color:#0d47a1" data-act="import">' + ic('upload', 'ic-sm') + 'Impor</button></div></div>' +
+    '<div class="banner mt16" id="iu-import" hidden><div class="row-between wrap" style="gap:12px"><div class="row" style="gap:12px"><span class="initial" style="background:rgba(255,255,255,.16);color:#fff">' + ic('upload') + '</span><div><div class="title">Impor Rekap Bank ' + '</div><div class="small" style="opacity:.85">Sinkronisasi hasil auto debit (CSV / tempel daftar nama)</div></div></div><button class="btn" style="background:#fff;color:#0d47a1" data-act="import">' + ic('upload', 'ic-sm') + 'Impor</button><button class="btn" style="background:rgba(255,255,255,.16);color:#fff" data-act="matriks">' + ic('list', 'ic-sm') + 'Tabel bulanan</button></div></div>' +
     '<div class="card mt16"><div class="row wrap" style="gap:10px"><label class="search grow" style="min-width:220px">' + ic('search') + '<input id="iu-q" type="search" placeholder="Cari nama atau NIRA…" aria-label="Cari anggota"></label></div><div class="chips mt12" id="iu-chips"></div></div>' +
     '<div class="mt16" id="iu-list">' + skeleton(3) + '</div>' +
     '<div id="iu-bar" hidden style="position:sticky;bottom:76px;margin-top:16px;z-index:20;background:var(--primary);color:#fff;border-radius:16px;padding:10px 12px;box-shadow:var(--sh2)"></div>',
@@ -244,7 +244,7 @@ registerPage('iuran', {
       if (a === 'wa' && r) contactMember(r);
       else if (a === 'manual' && r) manualDialog(r);
       else if (a === 'all') waQueueDialog();
-      else if (a === 'import') importDialog();
+      else if (a === 'import') importDialog(); else if (a === 'matriks') matriksDialog();
       else if (a === 'more') { IU.limit += 40; renderIuran(el); }
       else if (a === 'retry') this.show(el, null, { force: true });
     });
@@ -259,3 +259,79 @@ registerPage('iuran', {
     if (AppState.openImport) { AppState.openImport = false; if (isAdmin()) setTimeout(importDialog, 50); }
   }
 });
+
+/* ---------- Impor tabel berkolom bulan (migrasi catatan setahun) ---------- */
+const BLN_ALIAS = [['jan', 'januari', 'january'], ['feb', 'februari', 'february', 'pebruari'], ['mar', 'maret', 'march'], ['apr', 'april'], ['mei', 'may'], ['jun', 'juni', 'june'], ['jul', 'juli', 'july'], ['agu', 'agt', 'agustus', 'aug', 'august'], ['sep', 'sept', 'september'], ['okt', 'oktober', 'oct', 'october'], ['nov', 'november', 'nop', 'nopember'], ['des', 'desember', 'dec', 'december']];
+function bulanIdx(h) { const x = String(h || '').trim().toLowerCase().replace(/[^a-z0-9]/g, ''); if (/^(0?[1-9]|1[0-2])$/.test(x)) return Number(x) - 1; return BLN_ALIAS.findIndex((a) => a.indexOf(x.replace(/\d+$/, '')) > -1 && x.replace(/\d+$/, '')); }
+function cellStatus(c) {
+  const v = String(c || '').trim().toLowerCase();
+  if (!v || /^(-+|–|0|belum|blm|kosong|n\/a)$/.test(v)) return 'skip';
+  if (/^(x|gagal|tidak|tdk|g|nunggak|tunggak|menunggak|pasif)$/.test(v)) return 'gagal';
+  return 'ok';
+}
+/** Mengubah tabel (Nama + kolom bulan) menjadi {bulan:{ber:[],gag:[],skip:n}} */
+function parseMatriks(text) {
+  const rows = (/\t/.test(text) ? text.split(/\r?\n/).map((l) => l.split('\t')) : parseCSV(text)).map((r) => r.map((c) => String(c).trim().replace(/^"|"$/g, '')));
+  let hi = -1, cols = {}, nameCol = 0;
+  for (let i = 0; i < Math.min(rows.length, 12) && hi < 0; i++) {
+    const c = {}; rows[i].forEach((h, j) => { const b = bulanIdx(h); if (b > -1 && c[b] === undefined) c[b] = j; });
+    if (Object.keys(c).length >= 2) { hi = i; cols = c; const nj = rows[i].findIndex((h) => /^(nama|name|nama anggota|anggota)/i.test(h)); nameCol = nj > -1 ? nj : 0; }
+  }
+  if (hi < 0) return null;
+  const out = {}; Object.keys(cols).forEach((b) => { out[b] = { ber: [], gag: [], skip: 0 }; });
+  rows.slice(hi + 1).forEach((r) => {
+    const nm = (r[nameCol] || '').trim(); if (!nm || /^(jumlah|total|no\.?|jml)/i.test(nm) || /^\d+$/.test(nm)) return;
+    Object.keys(cols).forEach((b) => { const st = cellStatus(r[cols[b]]); if (st === 'ok') out[b].ber.push({ nama: nm }); else if (st === 'gagal') out[b].gag.push({ nama: nm, alasan: 'Gagal' }); else out[b].skip++; });
+  });
+  return out;
+}
+async function matriksDialog() {
+  const thn = new Date().getFullYear(), now = periodeNow();
+  const d = openDialog({
+    title: 'Impor Tabel Bulanan', wide: true,
+    sub: 'Tabel Excel: kolom pertama <b>Nama</b>, lalu kolom <b>Jan, Feb, Mar, …</b>. Sel berisi apa saja (✓, v, lunas, angka) = <b>berhasil</b>; <b>x/gagal</b> = gagal; kosong, “-”, 0 = belum dicatat.',
+    body: '<div class="field"><label for="mx-th">Tahun</label><input class="input" id="mx-th" type="number" value="' + thn + '" min="2000" max="' + thn + '"></div>' +
+      '<div class="field"><label for="mx-file">Berkas Excel / CSV</label><input class="input" type="file" id="mx-file" accept=".xlsx,.csv,.txt" style="padding-top:10px"></div>' +
+      '<div class="field"><label for="mx-txt">…atau tempel tabel dari Excel (termasuk baris judul bulan)</label><textarea class="input" id="mx-txt" rows="6"></textarea></div>' +
+      '<div class="notice info">' + ic('info', 'ic-sm') + '<span>Notifikasi WA <b>tidak dikirim</b> untuk impor ini. Bulan yang lebih baru dari bulan berjalan dilewati.</span></div><div id="mx-prev" class="mt12"></div>',
+    footer: '<button class="btn soft" data-act="close">Batal</button><button class="btn soft" data-act="cek">' + ic('search') + 'Periksa</button><button class="btn dark" data-act="simpan" disabled>' + ic('check-circle') + 'Simpan Semua Bulan</button>', footRow: true,
+    actions: {
+      cek: async () => {
+        const M = parseMatriks($('#mx-txt', d.el).value); if (!M) return toast('Baris judul bulan (Jan, Feb, …) tidak ditemukan.', 'error');
+        const th = Number($('#mx-th', d.el).value);
+        const bl = Object.keys(M).map(Number).sort((a, b) => a - b).filter((b) => th + '-' + String(b + 1).padStart(2, '0') <= now);
+        if (!bl.length) return toast('Tidak ada bulan yang bisa diimpor.', 'error');
+        if (!IU.members) { const m = await api('anggotaList'); IU.members = m.success ? m.data : []; }
+        const un = {}, info = [];
+        for (const b of bl) {
+          const per = th + '-' + String(b + 1).padStart(2, '0'), x = M[b];
+          const r = await api('iuranImportPreview', { berhasil: x.ber, gagal: x.gag });
+          if (!r.success) return toast(r.message, 'error');
+          r.data.berhasil.unmatched.concat(r.data.gagal.unmatched).forEach((u) => { un[u.nama] = u; });
+          info.push({ per, b, ber: r.data.berhasil.matched.length, gag: r.data.gagal.matched.length, skip: x.skip });
+        }
+        MX = { th, bl, M, info };
+        const names = Object.keys(un), opts = (u) => '<option value="">— Lewati —</option>' + (u.kandidat.length ? '<optgroup label="Kandidat">' + u.kandidat.map((k) => '<option value="' + esc(k.id) + '">' + esc(k.nama) + '</option>').join('') + '</optgroup>' : '') + '<optgroup label="Semua anggota">' + IU.members.map((m) => '<option value="' + esc(m.id) + '">' + esc(m.nama) + '</option>').join('') + '</optgroup>';
+        $('#mx-prev', d.el).innerHTML = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Periode</th><th class="r">Berhasil</th><th class="r">Gagal</th><th class="r">Belum dicatat</th></tr></thead><tbody>' + info.map((i) => '<tr><td>' + bulanLabel(i.per) + '</td><td class="r">' + i.ber + '</td><td class="r">' + i.gag + '</td><td class="r muted">' + i.skip + '</td></tr>').join('') + '</tbody></table></div>' +
+          (names.length ? '<div class="notice warn mt12">' + ic('alert-triangle', 'ic-sm') + '<span><b>' + names.length + ' nama</b> belum cocok — pilih anggota yang dimaksud (berlaku untuk semua bulan).</span></div><div class="mt8">' + names.map((n, i) => '<div class="field" style="margin-bottom:10px"><label for="mu' + i + '">“' + esc(n) + '”</label><select class="input" id="mu' + i + '" data-nm="' + esc(n) + '">' + opts(un[n]) + '</select></div>').join('') + '</div>' : '<div class="notice ok mt12">' + ic('check-circle', 'ic-sm') + '<span>Semua nama cocok.</span></div>');
+        $('[data-act="simpan"]', d.el).disabled = false;
+      },
+      simpan: async () => {
+        if (!MX) return;
+        const resolved = {}; $$('select[data-nm]', d.el).forEach((s) => { if (s.value) resolved[s.dataset.nm] = s.value; });
+        let ok = 0;
+        for (const i of MX.info) {
+          const x = MX.M[i.b], res = await api('iuranImportCommit', { periode: i.per, berhasil: x.ber, gagal: x.gag, resolved, sisaBerhasil: false, tanpaNotif: true });
+          if (!res.success) { toast(bulanLabel(i.per) + ': ' + res.message + (ok ? ' (' + ok + ' bulan sebelumnya sudah tersimpan)' : ''), 'error'); break; }
+          ok++;
+        }
+        if (ok) { toast(ok + ' bulan diimpor.'); IU.periode = MX.info[ok - 1].per; dataChanged(['dashboard']); refreshPage('iuran'); }
+        if (ok === MX.info.length) d.close();
+      }
+    }
+  });
+  let MX = null;
+  const rst = () => { MX = null; $('#mx-prev', d.el).innerHTML = ''; $('[data-act="simpan"]', d.el).disabled = true; };
+  $('#mx-txt', d.el).addEventListener('input', rst);
+  $('#mx-file', d.el).addEventListener('change', async (e) => { const f = e.target.files[0]; if (!f) return; try { $('#mx-txt', d.el).value = await readTableFile(f); rst(); toast('Berkas dibaca: ' + f.name); } catch (err) { toast(err.message, 'error'); } });
+}
